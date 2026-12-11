@@ -6,7 +6,7 @@ arc.run(["$rootScope", function ($rootScope) {
       description: "Runs the Pulse API calls Arc makes, and the Pulse data APIs (monitoring, history, usage, alerts), through Arc's /_pulse proxy for this instance and checks each one returns the expected status",
       author: "Cubewise",
       url: "https://github.com/cubewise-code/arc-plugins-samples/tree/master/pulse-api-sanity-check",
-      version: "1.5.0"
+      version: "1.6.0"
    });
 
 }]);

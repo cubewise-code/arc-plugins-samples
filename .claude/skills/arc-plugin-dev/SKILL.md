@@ -30,6 +30,11 @@ Working examples in this repo:
   process, keyboard shortcuts: `academy`
 - Pulse API calls through Arc's proxy, a search box across all columns: `pulse-api-sanity-check`
 - Pulse workbook data and object relationships, an SVG diagram with Arc's icons: `workbook-flow-diagram`
+- TM1 logs through the REST API, Pulse logs, files the user picks or drops, a helper
+  factory inside `plugin.js`, an SVG chart in theme colours: `log-explorer`
+- `tm1.Compile` and `tm1.CheckRules` across a model, reading TI and rules text
+  (ExecuteProcess calls, FEEDERS), checks run a few at a time, Pulse features that switch
+  off cleanly without Pulse (validation, change and run history): `code-health-check`
 
 ## Plugin File Structure
 
@@ -39,11 +44,20 @@ Each plugin lives in its own folder:
 my-plugin/
   plugin.js          # AngularJS registration + logic
   template.html      # HTML template (page plugins and dialog forms)
-  translate-en.json  # i18n key-value pairs
+  translate-en.json  # i18n key-value pairs (optional)
   README.md          # what it does, what it needs, settings
 ```
 
 The folder name must match `^[A-Za-z0-9][A-Za-z0-9_-]*$`.
+
+**Only `plugin.js` is loaded as code.** Arc bundles each plugin's `plugin.js` into
+`__/plugins__v<hash>.js`; another `.js` file in the folder is served but never run.
+Put helpers in `plugin.js` too, for example as an `arc.factory("<id>Something", ...)`
+that uses no Arc service, so it can be tested in Node with a stub
+`global.arc = { run(){}, directive(){}, factory(n, f){ ... } }` (see `log-explorer`).
+
+**`translate-en.json` is optional**: Arc skips a plugin without one. Leave it out
+rather than ship keys nothing uses.
 
 ## Plugin Types
 
@@ -204,9 +218,15 @@ rather than a bug in the fix. To tell them apart:
   add it to that folder's `plugins.yml` (`<dir>: enabled: true`).
 - **Copy, do not link.** Arc skips a junction or symlink in its `plugins` folder:
   the files are served, but the plugin is never registered.
-- **A new plugin needs one Arc restart.** Arc builds its plugin list
+- **A new plugin may need one Arc restart.** Arc 6.1.2810 built its plugin list
   (`/_api/plugins/installed`) and the combined `__/plugins__v<hash>.js` bundle at
-  startup. Clearing the browser cache does not add a new plugin.
+  startup, so a new plugin needed a restart; Arc 6.0.1811 and 6.1.0 picked up a new
+  or renamed folder with a refresh. Look for the plugin in `/_api/plugins/installed`
+  before restarting. Clearing the browser cache alone does not add a plugin.
+- **Arc writes `plugins.yml` itself** when it finds a new folder (`<dir>: enabled: true`).
+  Read the file before adding the entry by hand, or the key ends up twice.
+- **Renaming a plugin** (folder and id) worked without a restart on Arc 6.1.0. Arc's
+  History panel keeps an entry under the old name that no longer opens; remove it there.
 - **After that, a refresh is enough.** Arc rebuilds the bundle (new hash) when a
   known plugin's files change. Templates and data files are fetched as they are.
 - **The browser caches Arc's index page**, so a refresh can keep the old bundle
@@ -216,6 +236,9 @@ rather than a bug in the fix. To tell them apart:
   for a page, or look for the plugin in `/_api/plugins/installed`.
 - A page plugin with `menu: "tools"` appears under an instance's **Tools** node,
   so sign in to an instance first.
+- The page's URL is `#/<folder>/<instance>` (e.g. `#/log-explorer/TM1SRV01`), but typing
+  or setting that hash sends Arc back to `#/`. Open the page from **Tools** or from the
+  History panel.
 - To inspect a page's state from the console: `angular.element(document.querySelector('.<root-class>')).isolateScope()`
   (`.scope()` returns the parent scope, because the directive has an isolate scope).
 
@@ -284,6 +307,18 @@ In the form template, bind through `data.x` (`ng-model="data.fileName"`), which
 also satisfies the dot rule below.
 
 ### Button template requirements
+
+**An active button always shows Arc's corner tick.** Whenever a button (or a clickable tile) gets the
+`active` class, add `<i class="fa fa-check fa-mark">` inside it on the same condition, as Arc does in its
+own toolbars. `fa-mark` is absolutely positioned, so the button needs `position: relative`:
+
+```html
+<style>.myPlugin .btn { position: relative; }</style>
+<button type="button" class="btn btn-secondary" ng-class="{active: page.view === 'table'}" ng-click="page.view = 'table'">
+    <i class="fa fa-check fa-mark" ng-if="page.view === 'table'"></i>
+    <i class="fa fa-fw fa-table"></i> Table
+</button>
+```
 
 Add `type="button"` to buttons inside a form, or the default submit swallows the click:
 
@@ -576,6 +611,31 @@ broken. Keep them enabled and ignore the click in the handler instead.
 
 ---
 
+## Prefix Your CSS Classes: Arc's Global Styles Leak In
+
+A plugin's template is part of Arc's page, so Arc's own stylesheet applies to it.
+A generic class name can pick up an Arc rule you did not expect. In Arc 6.1,
+`.rule` has a `::before` that draws a small coloured box, so
+`<span class="rule">` showed a stray box before every line of text (seen in the
+`tm1-weather-forecast` info dialog). Scoping your CSS under the plugin's root class
+(`.myPlugin .rule {...}`) does not help: Arc's rule still matches.
+
+Give every class of your own a plugin prefix (`twf-tag`, `wfi-rule`), in the
+`<style>` block and in the markup. Short words such as `rule`, `tag`, `band`, `val`,
+`src`, `legend` and `on` are the likely clashes. When something shows up that your
+CSS does not draw, read the element's `::before` and `::after` from the console:
+
+```js
+var s = getComputedStyle(document.querySelector('.myPlugin .rule'), '::before');
+[s.content, s.width, s.borderColor];   // content "" with a border = an Arc rule
+```
+
+Renaming classes with a regex is risky: it also rewrites Angular expressions
+(`{{b.rule}}`, `ng-class="{on: ...}"`, `data.legend`). Search the template for
+the prefix inside `{{ }}` and `ng-` attributes afterwards.
+
+---
+
 ## Data Files Users Can Edit (content outside the code)
 
 Keep content that customers should change (questions, settings, lists) in a JSON
@@ -786,6 +846,62 @@ return $q.all(elementsToAdd.map(function (e) { return api(instance, 'POST', url,
 
 ---
 
+## Reading TM1's Logs
+
+What Arc's own Message Log and Transaction Log pages call (`directives/admin/server-log.js`,
+`transaction-log/transaction-log.js`). Verified on TM1 11 as an administrator in `log-explorer`;
+not yet on TM1 v12 or as a non-admin.
+
+| Log | Call | Notes |
+|---|---|---|
+| Message log (`tm1server.log`) | `GET /MessageLog()?$count=true&$top=0&$filter=...`, then `GET /MessageLog()?$skip=<count - N>&$filter=...` | No `$orderby`: count first, then skip to the newest N, as Arc does. Entries: `TimeStamp` (UTC, with `Z`), `Level` (`"Info"`, `"Error"`...), `Logger`, `ThreadID`, `SessionID`, `Message` (may hold several lines) |
+| | `$filter=Level le <n>` | `n`: 0 Fatal, 1 Error, 2 Warning, 3 Info, 4 Debug, 5 Unknown (Arc's level picker) |
+| | `Logger ne 'TM1.GlobalCollection' and Logger ne 'TM1.System.File' and Logger ne 'TM1.File'` | The noise Arc's Message Log leaves out |
+| Transaction log | `GET /TransactionLog()?$orderby=TimeStamp desc&$top=N` | `TimeStamp`, `User`, `Cube`, `Tuple` (array), `OldValue`, `NewValue`, `StatusMessage` |
+| Process error logs | `GET /ErrorLogFiles`, then `GET /ErrorLogFiles('<name>')/Content` | Read the content as text (`{ transformResponse: [] }`, as `$tm1.errorLogFileContent` does): v12 returns JSON lines, which Angular's default parse throws on. Arc uses this list for v12 and `Processes?$expand=ErrorLogs` for v11, but `/ErrorLogFiles` also answered on TM1 11 |
+
+`TM1ProcessError_<yyyyMMddHHmmss>_<id>_<process>.log`: the time in the name is UTC (Arc reads
+it with `moment.utc`), and the lines inside have no time of their own. `tm1server.log` written
+to disk is also in UTC; Arc, Pulse and Slice log files are in local time.
+
+---
+
+## Reading Files the User Picks or Drops
+
+The browser reads the file; nothing is uploaded. As in `log-explorer`:
+
+- **Picker:** a hidden `<input type="file" class="<prefix>-file-input" multiple>` in the
+  template, opened by `input.click()` from a button. `ng-change` does not fire on a file
+  input: in the controller (inject `$element`), add a native `change` listener, call
+  `$scope.$apply`, then set `input.value = ""` so the same file can be chosen again.
+- **Drop:** listen for `dragover` (call `preventDefault()` only when
+  `event.dataTransfer.types` contains `"Files"`), `dragleave` and `drop` on the page's root
+  element (`$element[0]`), and remove the listeners on `$destroy`.
+- **Read** with `FileReader.readAsText` wrapped in a `$q.defer()`, and refuse very large
+  files before reading (the page holds the text in memory).
+- **Test a drop from the console** without a mouse:
+  ```js
+  var dt = new DataTransfer();
+  dt.items.add(new File(["line 1\nline 2"], "test.log"));
+  el.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+  ```
+- **Export** what the page shows with a `Blob` and a temporary `<a download>`; start the
+  CSV with `"\uFEFF"` so Excel reads it as UTF-8.
+
+---
+
+## SVG Charts in a Template
+
+- Theme colours without hard-coding: give a `<rect>` a Bootstrap text class and
+  `fill: currentColor` (`class="text-danger"`, `.my-bar { fill: currentColor; }`), so the
+  bars follow Arc's light and dark themes.
+- Bind SVG attributes with `ng-attr-` (`ng-attr-x="{{bar.x}}"`); a plain `x="{{...}}"` makes
+  the browser log an error before Angular fills it in. Keep `viewBox` a fixed value: an
+  interpolated `viewBox` has the same problem, and `ng-attr-` lowercases its name.
+- A `<title>` inside a `<g>` gives each bar a tooltip.
+
+---
+
 ## Calling Pulse from a Plugin
 
 Read [pulse-api.md](pulse-api.md) before writing any Pulse call. It lists every Pulse
@@ -810,6 +926,10 @@ Pulse 8.0.1. The short version:
 ## Before Publishing
 
 Run the `review-arc-plugin` skill on the plugin folder.
+
+There is no build step while you work on a plugin: Arc serves the folder as it is. Save the
+files and refresh Arc in the browser (see **How Arc picks up plugin files** for the cached
+index page). Do not run the release builder to test a change.
 
 ## Keep This Skill Up To Date
 

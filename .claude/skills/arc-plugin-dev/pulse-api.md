@@ -111,7 +111,7 @@ and every URL is relative to `_pulse/`.
 | GET | `api/change?service={service}&id={commitId}&servername={server}` | 200 | One commit |
 | GET | `api/diff?service={service}&id={commitId}&path={file}&servername={server}` | 200 | `{content, commit}`; `content` has `&quot;` to unescape |
 | GET | `api/changesbyauthor?service={service}&author={user}&start=&end=&servername={server}` | 200 | |
-| GET | `api/changesbyfile?service={service}&path={file}&start=&end=&servername={server}` | 200 | `path` is a file Pulse tracks, e.g. `}Academy.SaveProgress.pro`. A file with no history answers `Failed: ERRUNABLETORETREIVEFILECHANGES` |
+| GET | `api/changesbyfile?service={service}&path={file}&start={yyyy-MM-dd}&end={yyyy-MM-dd}&servername={server}` | 200 | `path` is a file Pulse tracks: `<process>.pro`, `<cube>.rux`, `<chore>.cho` (e.g. `}Academy.SaveProgress.pro`). Answer: array of commits `{id, userName, displayName, message, timeStamp, filesInCommit}`. **Send dates**: on Pulse 8.1.0, empty `start`/`end` answered `Failed: ERRUNABLETORETREIVEFILECHANGES` for a file that has history (seen in `code-health-check`, 2026-12-11); a file with no history answers the same. `api/changes` with empty dates also failed there (`Unable to get changes from the repository`) |
 
 `types` for `changes`: `All`, or a comma list such as `Applications` (see Arc's
 `change-tracking.js`). Dates for `changes` are `DD-MM-YYYY` on Pulse 7.1.0 only
@@ -122,10 +122,10 @@ and every URL is relative to `_pulse/`.
 | Method | URL | Expected | Notes |
 |---|---|---|---|
 | GET | `api/search?service={service}&query={text}::pro%2Crux%2Ccho%2Ccubx%2Cdimx%2Cdimd&servername={server}&max=100` | 200 | After `::`, the URL-encoded object types to search |
-| GET | `api/processhistory?servername={server}&service={service}` | 200 | **Fails on Pulse 8.0.1** with `Failed: Unable to load process history` (no detail in `pulse.log`). Arc's process and chore pages use it (`$pulse.getHistoryStats`) |
-| GET | `api/processhistorysearch?servername={server}&service={service}&dayfrom=&dayto=&timefrom=&timeto=` | 200 | `{maxResults, items: [...]}`. Add `&chore=false&name={process}` or `&chore=true&name={chore}` for one object |
-| POST | `api/validation/{server}/process/{process}` | 200 | Body: the process as `GET /Processes('name')` returns it from TM1. Answer: array of `{level, items: [{location, ...}]}` |
-| POST | `api/validation/{server}/rule/{cube}` | 200 | Body: `{Name, Rules}` |
+| GET | `api/processhistory?servername={server}&service={service}&start={yyyy-MM-dd}&end={yyyy-MM-dd}` | 200 | **Always send `start` and `end`** (default: the last 30 days). Without `start`, Pulse (since the 2026-02 date-range check in `ProcessHistoryServlet`) hits a null date and answers `Failed: Unable to load process history`, with no stack trace in `pulse.log`. The same applies to `processeshistory.csv` and `choreshistory.csv`. Arc's `$pulse.getHistoryStats` sends no dates, so Arc's process and chore pages fail on an affected Pulse |
+| GET | `api/processhistorysearch?servername={server}&service={service}&dayfrom=&dayto=&timefrom=&timeto=` | 200 | `{maxResults, items: [{name, type, startTime, endTime, runTime, result, calledBy...}]}`. Add `&chore=false&name={process}` or `&chore=true&name={chore}` for one object; the name match ignores case. `result` was `INFO` (success) or `ERROR` on Pulse 8.1.0. A chore's run is `INFO` even when its process's run is `ERROR` |
+| POST | `api/validation/{server}/process/{process}` | 200 | Body: the process as `GET /Processes('name')` returns it from TM1 (Arc selects `Name,HasSecurityAccess,Parameters,DataSource,Variables,PrologProcedure,MetadataProcedure,DataProcedure,EpilogProcedure,UIData,VariablesUIData`). Add `?v12=true` to also get the category `TM1 v12 Compatibility` (functions v12 does not support). Answer: array of `{category, name, description, remedy, level, items: [{location, startLine, endLine, start, end}]}`; `startLine` counts from 1 like TM1's; `level` seen: 0 (information, remedy `None`), 20, 60, 80; a finding can have an empty `items` |
+| POST | `api/validation/{server}/rule/{cube}` | 200 | Body: **the rules text itself**, not JSON (Arc's `getPulseValidationForRule` sends `ruleObj.Rules`). Sent as `{Name, Rules}` or as a JSON-quoted string, Pulse 8.1.0 answered `[]` for every cube; as plain text (`Content-Type: text/plain`) it gave findings. Same answer shape, `location: "Rule"` |
 | GET | `api/object-locking/locks?server-name={server}&service-name={service}` | 200 | All locks of the instance |
 | GET | `...locks?server-name=&service-name=&object-type=process&object-path={name}` | 200 / 204 / 404 | One object; "not locked" differs by Pulse version |
 
@@ -178,7 +178,7 @@ Pulse's own pages and its MCP tools use (see `resources/js/api/*.api.js` inside
 |---|---|---|
 | GET | `api/system/status` | `storageStatus`: OpenSearch `elasticStatus`, `clusterHealth`, `indices` (name, health, `docs_count`, size), `totalElasticSpace`, `databaseHealth` (H2). **Signed in only**: signed out the block is empty |
 | GET | `api/system/state` | Pulse configuration, settings, license |
-| GET | `api/system/logs/application` | `{index, lines}`; `api/system/logs/monitor` for the monitor log |
+| GET | `api/system/logs/application` | `{index, lines: [{index, timeStamp, logger, level, message}]}`: Pulse's last 200 lines, **newest first**. `timeStamp` is local time with no zone (`2026-12-10 09:15:26`); `level` has trailing spaces (`"INFO "`). `api/system/logs/monitor` for the monitor log, same shape but with `logger` and `level` **swapped** (`logger: "WARNING"`, `level: "refresh"`): take whichever field is a level word. Verified in `log-explorer` on Pulse 8.1.0 |
 | GET | `api/performance/server?server-name={server}&start=&end=` | Memory and CPU by day, alerts |
 | GET | `api/performance/instance?server-name={server}&service={service}&start=&end=` | Uptime, thread states, memory and CPU by day |
 | GET | `api/state/nearest?servername={server}&date={unix ms}` | Full server state nearest to that time |
@@ -187,7 +187,7 @@ Pulse's own pages and its MCP tools use (see `resources/js/api/*.api.js` inside
 | GET | `api/cancel/requests?server-name=&start=&end=` | Array; also `api/disconnect/requests`, `api/service/requests` |
 | GET | `api/cubestats/{server}/{service}/{cube}?start=0&max=50` | `{hasRuleFile, items}`. **The server is in the path.** Pulse's JS client documents `/{service}/{cube}`, which answers `Failed: An invalid path was used` |
 | GET | `api/rulestats/{server}/{service}/{cube}[/{lineNo}]?start=0&max=50` | `{statistics}`. Same path rule |
-| GET | `api/processhistory?servername={server}&service={service}&start=&end=` | Process and chore history by day (with dates this answered on Pulse 8.0.1; without them it fails, see above) |
+| GET | `api/processhistory?servername={server}&service={service}&start=&end=` | Process and chore history by day. Always pass `start` and `end` (default: last 30 days); without `start` it fails, see above. Answer (Pulse 8.1.0): one row per object and type, `{name, type: "TM1.Process"|"TM1.Chore", timesRun, errors, result, startTime, lastTimeRun, avgRunTime, minRunTime, maxRunTime, calledBy...}`; `startTime` and `result` are those of the last run. One call gives every run summary of an instance (used by `code-health-check`) |
 | GET | `api/processhistorygantt?servername={server}&service={service}&day={yyyy-MM-dd}` | Array of tasks; add `&chore=true` for chores |
 | GET | `api/raw?servername={server}&service={service}&file={file}` | **Plain text**: the file as Pulse stores it (e.g. a `.pro`) |
 | GET | `api/source/level?servername={server}&service={service}` | `{maxElements, dimensions: [{name, elements, sourceControlLevel...}]}` |
@@ -218,6 +218,36 @@ Single-item variants (not run): `api/websheet`, `api/canvaslog`
 several, although the worksheets themselves do not depend on the dates. Ask for the day the workbook
 was last opened (the list's `lastOpened`, first 10 characters) through the day after. "Today only"
 works on the day a workbook is opened and breaks the next day.
+
+### Users and licences (verified December 2026, Pulse 8.1.0, in `user-activity`)
+
+| Call | Answer |
+|---|---|
+| `GET _pulse/report/license?processnow=true&summarize=true&servername={env}&from=YYYY-MM-DD&to=YYYY-MM-DD` | 200, `{usersByMode, sessionByUser[], sessionByService, productSummary...}`. `sessionByUser` lists every user of the environment's TM1 instances, with or without sessions: `userName`, `displayName`, `services[]`, `sessions`, `totalTime`, `isAdmin`, `isReadOnly`, `lastLogin` (only when the user had a session in the range). Note: `report/`, not `api/`. Its `lastLogin` was an hour later than the same login in `api/sessions` and `api/user` (Pulse 8.1, Central European Time): prefer the session calls for times. |
+| `GET _pulse/api/sessions?...&start=&end=` over several years | 200, as `api/sessions` above; the per-user `lastLogInTime` gives a user's last login before the period. `namedUsersByDay` has one entry per day of the range. Open sessions do not seem to be counted. |
+| `GET _pulse/api/user?id={user}&servername={env}&start=&end=` | `sessions[].logInTime` per session: what a weekday x hour view of logins needs. There is no per-session list for all users (`api/sessions/usersessions.csv` is one line per user). |
+
+## In the sanity check, not described above
+
+These are in `pulse-api-sanity-check/requests.json`; run that plugin to see whether they
+pass on your Pulse. Answer shapes are as the plugins that use them read them.
+
+| Method | URL | Used by | Notes |
+|---|---|---|---|
+| GET | `api/system/server` | `tm1-fitness-score`, `tm1-weather-forecast` (pickers) | Every environment: `[{serverName, active, deleted, services: [{serviceName, TM1ServerName, active, deleted}]}]`. Drop `deleted` entries |
+| GET | `api/system/alert?servername={server}` | `tm1-fitness-score` | Full alert definitions with email groups. `api/system/alert/list?servername=` gives `{alerts, alertTypes, emailGroups}` |
+| GET | `api/processhistorysearch?servername=&service=&dayfrom=&dayto=&timefrom=&timeto=&chore=false` | `tm1-weather-forecast` | `chore` with **no** `name`: every process run (`chore=true`: every chore run). `{items}` or an array |
+| GET | `relationship/{server}/{service}/{cube}` | `workbook-flow-diagram` | **Not under `api/`.** `[{id, name, type, edges: [{id, name, type}]}]`: the objects Pulse documented as linked to the cube |
+| GET | `api/system/instance?servername={server}` | | Instance monitoring settings (user and wait limits, V12, cloud) |
+| GET | `api/system/mcp` | | Pulse's MCP endpoint and tool categories |
+| GET | `api/changes/history?servername=&service=&start=&end=` | | Paged change history `{count, pages, commits}` |
+| GET | `api/repository?servername=&service=` | | Every file in the source repository with path, size, type and latest commit |
+| GET | `api/workspace/version?servername={server}` | | Workspace environments only (Pulse 8.0.20261120 and later); other environments answer `Failed: ... is not a Workspace environment` |
+| GET | `api/workspace/book/list?servername={server}` | `workspace-books` | `{books: [{assetId, ...}], lastRun, lastDocumented}` |
+| GET | `api/workspace/book/detail?servername={server}&id={assetId}` | `workspace-books` | `{sheets, widgets, ...}` for one book |
+
+The first four were added on 2026-12-10 after a check of the plugins' Pulse calls and had
+not been run yet; move them to the **Verified** tables once the sanity check passes them.
 
 ## From Arc source, not run
 

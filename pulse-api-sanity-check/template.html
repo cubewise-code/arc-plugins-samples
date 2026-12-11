@@ -4,6 +4,8 @@
       .pulseApiSanityCheck tr.done { cursor: pointer; }
       .pulseApiSanityCheck .url { font-family: monospace; font-size: 0.85em; word-break: break-all; }
       .pulseApiSanityCheck .context code { margin-right: 1rem; }
+      /* Arc's corner tick (fa-mark) on an active button needs a positioned button */
+      .pulseApiSanityCheck .btn { position: relative; }
    </style>
 
    <div ng-if="page.loading" class="p-3">
@@ -74,17 +76,23 @@
             </button>
          </div>
          <div class="btn-group mr-2 mb-1">
-            <button type="button" class="btn btn-secondary" ng-class="{'active': !page.filter}" ng-click="setFilter(null)">Total: {{requests.length}}</button>
+            <button type="button" class="btn btn-secondary" ng-class="{'active': !page.filter}" ng-click="setFilter(null)">
+               <i class="fa fa-check fa-mark" ng-if="!page.filter"></i>Total: {{requests.length}}
+            </button>
             <button type="button" class="btn btn-secondary" ng-class="{'active': page.filter === 'success'}" ng-click="setFilter('success')">
+               <i class="fa fa-check fa-mark" ng-if="page.filter === 'success'"></i>
                <i class="fa fa-fw fa-check-circle text-success"></i> {{counts.success}}
             </button>
             <button type="button" class="btn btn-secondary" ng-class="{'active': page.filter === 'warning'}" ng-click="setFilter('warning')">
+               <i class="fa fa-check fa-mark" ng-if="page.filter === 'warning'"></i>
                <i class="fa fa-fw fa-exclamation-triangle text-warning"></i> {{counts.warning}}
             </button>
             <button type="button" class="btn btn-secondary" ng-class="{'active': page.filter === 'failed'}" ng-click="setFilter('failed')">
+               <i class="fa fa-check fa-mark" ng-if="page.filter === 'failed'"></i>
                <i class="fa fa-fw fa-times-circle text-danger"></i> {{counts.failed}}
             </button>
             <button type="button" class="btn btn-secondary" ng-class="{'active': page.filter === 'skipped'}" ng-click="setFilter('skipped')">
+               <i class="fa fa-check fa-mark" ng-if="page.filter === 'skipped'"></i>
                <i class="fa fa-fw fa-minus-circle text-muted"></i> {{counts.skipped}}
             </button>
          </div>
