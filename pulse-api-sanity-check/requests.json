@@ -120,11 +120,19 @@
    },
    {
       "group": "Process history",
-      "name": "Process history statistics",
+      "name": "Process history statistics (last 30 days)",
+      "method": "GET",
+      "url": "_pulse/api/processhistory?servername={serverName}&service={serviceName}&start={monthAgo}&end={today}",
+      "statusCodeExpected": 200,
+      "usedBy": "$pulse.getHistoryStats"
+   },
+   {
+      "group": "Process history",
+      "name": "Process history statistics (no dates, Pulse null start date check)",
       "method": "GET",
       "url": "_pulse/api/processhistory?servername={serverName}&service={serviceName}",
       "statusCodeExpected": 200,
-      "usedBy": "$pulse.getHistoryStats"
+      "usedBy": "$pulse.getHistoryStats as Arc sends it (no start/end). Fails with 'Unable to load process history' until Pulse guards a null start date in ProcessHistoryServlet; passes once fixed"
    },
    {
       "group": "Process history",
@@ -341,6 +349,14 @@
       "usedBy": "Pulse Settings > Instances (user and wait limits, V12, cloud)"
    },
    {
+      "group": "Pulse data: monitoring",
+      "name": "Pulse environments and their instances",
+      "method": "GET",
+      "url": "_pulse/api/system/server",
+      "statusCodeExpected": 200,
+      "usedBy": "Plugins tm1-fitness-score and tm1-weather-forecast (environment and instance picker): [{serverName, active, deleted, services: [{serviceName, TM1ServerName, active, deleted}]}]"
+   },
+   {
       "group": "Pulse data: history",
       "name": "Cube statistics history",
       "method": "GET",
@@ -371,6 +387,30 @@
       "url": "_pulse/api/processhistorygantt?servername={serverName}&service={serviceName}&day={today}",
       "statusCodeExpected": 200,
       "usedBy": "Pulse Process History > Gantt"
+   },
+   {
+      "group": "Pulse data: history",
+      "name": "Process runs, all processes (last 30 days)",
+      "method": "GET",
+      "url": "_pulse/api/processhistorysearch?servername={serverName}&service={serviceName}&dayfrom={monthAgo}&dayto={today}&timefrom=&timeto=&chore=false",
+      "statusCodeExpected": 200,
+      "usedBy": "Plugin tm1-weather-forecast (process runs, run times and errors): chore=false with no name"
+   },
+   {
+      "group": "Pulse data: history",
+      "name": "Chore runs, all chores (last 30 days)",
+      "method": "GET",
+      "url": "_pulse/api/processhistorysearch?servername={serverName}&service={serviceName}&dayfrom={monthAgo}&dayto={today}&timefrom=&timeto=&chore=true",
+      "statusCodeExpected": 200,
+      "usedBy": "Plugin tm1-weather-forecast (scheduled chores in the forecast): chore=true with no name"
+   },
+   {
+      "group": "Pulse data: history",
+      "name": "Documented relationships of the sample cube",
+      "method": "GET",
+      "url": "_pulse/relationship/{serverName}/{serviceName}/{ruleCube}",
+      "statusCodeExpected": 200,
+      "usedBy": "Plugin workbook-flow-diagram (objects linked to a cube): [{id, name, type, edges: [{id, name, type}]}]. Not under api/"
    },
    {
       "group": "Pulse data: history",
@@ -531,6 +571,14 @@
       "url": "_pulse/api/system/alert/type/list?servername={serverName}",
       "statusCodeExpected": 200,
       "usedBy": "Pulse Settings > Alerts, alert types"
+   },
+   {
+      "group": "Pulse data: alerts",
+      "name": "Alert definitions (full, by server)",
+      "method": "GET",
+      "url": "_pulse/api/system/alert?servername={serverName}",
+      "statusCodeExpected": 200,
+      "usedBy": "Plugin tm1-fitness-score (alerts set up, email groups)"
    },
    {
       "group": "Pulse data: Workspace",

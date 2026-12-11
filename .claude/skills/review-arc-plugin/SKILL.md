@@ -30,8 +30,9 @@ The release builder runs `plugin.js` against a stub and reads the `$rootScope.pl
 - `options` has `description`, `author`, `version`, `icon`, `url`, and `menu` for a page. These feed the manifest and the Plugins Manager list; a missing field becomes an empty string in `plugins.json`.
 - The registered name is unique across the repo, and does not collide with a plugin built into Arc.
 - Asset paths are the literal `__/plugins/<dir>/...`. A path built by string concatenation is not rewritten if Arc installs the plugin under a different directory.
-- If an Arc checkout exists, run the real builder and confirm the plugin appears:
-  `node <arc>/tools/arc-plugins-release/build-release.js --src . --only <dir> --out <scratch dir>`
+- If Arc is running with this folder, refresh Arc in the browser and confirm the plugin
+  appears in `/_api/plugins/installed` with its `registeredName`. Do not run the release
+  builder for a review.
 
 ### 2. `$tm1` call shapes (blocker if wrong)
 
@@ -72,6 +73,7 @@ Arc's HTTP interceptor lets error statuses resolve into `.then`, so `.then` does
 
 - Prefer Arc translation keys that already exist (`translate="DELETE"`, `translate="CANCEL"`) over hard-coded English for common words. Plugin-specific text may stay in plain English.
 - No hard-coded colours or `style=` attributes where an Arc/Bootstrap theme class exists; hard-coded colours break dark mode.
+- The plugin's own CSS classes carry a plugin prefix (`twf-tag`, not `tag`). Arc's global stylesheet applies inside a plugin's template: in Arc 6.1 a plain `.rule` picks up Arc's `::before` box. See "Prefix Your CSS Classes" in `arc-plugin-dev`.
 
 ### 8. Documentation (should fix)
 

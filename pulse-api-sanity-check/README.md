@@ -23,16 +23,17 @@ The **Pulse data** groups read what Pulse has collected, mostly stored in its Op
 | Group | Calls |
 |---|---|
 | storage | `api/system/status` (OpenSearch health, each index with its document count, the H2 database), `api/system/state`, `api/system/logs/application`, `api/system/logs/monitor`, `api/system/mcp` (MCP endpoint and tools) |
-| monitoring | `api/performance/server`, `api/performance/instance`, `api/state/nearest`, `api/session/runtime`, `api/session/waittime`, `api/cancel/requests`, `api/disconnect/requests`, `api/service/requests`, `api/system/instance` (instance monitoring settings) |
-| history | `api/cubestats/{server}/{service}/{cube}`, `api/rulestats/{server}/{service}/{cube}`, `api/processhistory`, `api/processhistorygantt`, `api/raw`, `api/source/level`, `api/instance`, `api/changes/history` (paged change history), `api/repository` (every file in the source repository) |
+| monitoring | `api/performance/server`, `api/performance/instance`, `api/state/nearest`, `api/session/runtime`, `api/session/waittime`, `api/cancel/requests`, `api/disconnect/requests`, `api/service/requests`, `api/system/instance` (instance monitoring settings), `api/system/server` (every environment with its instances) |
+| history | `api/cubestats/{server}/{service}/{cube}`, `api/rulestats/{server}/{service}/{cube}`, `api/processhistory`, `api/processhistorygantt`, `api/processhistorysearch` with `chore=false` or `chore=true` and no name (every run), `relationship/{server}/{service}/{cube}` (objects linked to a cube, not under `api/`), `api/raw`, `api/source/level`, `api/instance`, `api/changes/history` (paged change history), `api/repository` (every file in the source repository) |
 | usage | `api/sessions`, `api/system/sessions`, `api/system/session/user`, `api/user`, `api/websheets`, `api/workbooks`, `api/canvaslogs` (and their `/open` variants) |
-| alerts | `api/system/alert/list-simple`, `api/system/alert/list`, `api/system/alert/type/list`, `api/pulse/alert`, `api/systemsummaryreport/` |
+| alerts | `api/system/alert/list-simple`, `api/system/alert/list`, `api/system/alert`, `api/system/alert/type/list`, `api/pulse/alert`, `api/systemsummaryreport/` |
 | Workspace | `api/workspace/version`, `api/workspace/book/list`, `api/workspace/book/detail?id=` (Workspace environments only; added in Pulse 8.0.20261120) |
 
 Notes:
 - `api/system/status` returns OpenSearch details only to a signed-in user; `api/system/status/check`, which Arc uses, returns them empty.
 - `cubestats` and `rulestats` need the Pulse server in the path (`/api/cubestats/CWVV/tm1srv01/Employee`). Pulse's own JavaScript client documents them as `/{service}/{cube}`, which answers "An invalid path was used".
 - The **Workspace** requests run only when the chosen environment is a Workspace environment in Pulse; otherwise they are skipped. On any other environment Pulse answers "... is not a Workspace environment". The book detail uses the first book the list returns.
+- Some requests are there because a plugin in this repo uses them (`tm1-fitness-score`, `tm1-weather-forecast`, `workbook-flow-diagram`); their tooltip names the plugin.
 - `api/system/sessions` reads every session in the date range and can take a few seconds.
 - There is no call that passes a query through to OpenSearch, and OpenSearch itself cannot be queried from outside Pulse: it listens on HTTPS and asks for a client certificate.
 
@@ -72,7 +73,7 @@ The read requests change nothing. The write requests, which are not selected by 
 
 If a step that removes a test object fails, the page tells you what to remove by hand.
 
-**Known Pulse change (8.0.20261120):** `api/processhistory` without `start` and `end` now answers HTTP 200 with `{"Failed": true, "Message": "Unable to load process history"}`. Arc's `$pulse.getHistoryStats` sends no dates, so the **Process history statistics** request fails on this Pulse; the same call with a date range (**Process and chore history by day**) works.
+**Known Pulse issue (8.0.20261120):** `api/processhistory` without `start` answers HTTP 200 with `{"Failed": true, "Message": "Unable to load process history"}` (a null start date reaches the servlet's date-range check). The **Process history statistics (last 30 days)** request sends `start` and `end`, so it passes. **Process history statistics (no dates, Pulse null start date check)** sends no dates, as Arc's own `$pulse.getHistoryStats` does: it fails on an affected Pulse and passes once Pulse is fixed.
 
 **Known Pulse issue (8.0.1):** renaming a test category (`PUT .../category/update`, which is what Arc's Test Centre sends) leaves the category in Pulse's index twice. After that Pulse cannot read or delete it (`Cursor returned more than one result` in `pulse.log`), so the **Test Hub update** group leaves a category called `zzArcPulseSanityCheck-<id> (updated)` behind on an affected Pulse. Waiting between the requests does not help. Select that group only when you want to check this.
 
