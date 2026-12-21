@@ -123,7 +123,7 @@ and every URL is relative to `_pulse/`.
 |---|---|---|---|
 | GET | `api/search?service={service}&query={text}::pro%2Crux%2Ccho%2Ccubx%2Cdimx%2Cdimd&servername={server}&max=100` | 200 | After `::`, the URL-encoded object types to search |
 | GET | `api/processhistory?servername={server}&service={service}&start={yyyy-MM-dd}&end={yyyy-MM-dd}` | 200 | **Always send `start` and `end`** (default: the last 30 days). Without `start`, Pulse (since the 2026-02 date-range check in `ProcessHistoryServlet`) hits a null date and answers `Failed: Unable to load process history`, with no stack trace in `pulse.log`. The same applies to `processeshistory.csv` and `choreshistory.csv`. Arc's `$pulse.getHistoryStats` sends no dates, so Arc's process and chore pages fail on an affected Pulse |
-| GET | `api/processhistorysearch?servername={server}&service={service}&dayfrom=&dayto=&timefrom=&timeto=` | 200 | `{maxResults, items: [{name, type, startTime, endTime, runTime, result, calledBy...}]}`. Add `&chore=false&name={process}` or `&chore=true&name={chore}` for one object; the name match ignores case. `result` was `INFO` (success) or `ERROR` on Pulse 8.1.0. A chore's run is `INFO` even when its process's run is `ERROR` |
+| GET | `api/processhistorysearch?servername={server}&service={service}&dayfrom=&dayto=&timefrom=&timeto=` | 200 | `{maxResults, items: [{name, type, startTime, endTime, runTime, result, calledBy...}]}`. Add `&chore=false&name={process}` or `&chore=true&name={chore}` for one object; the name match ignores case. `result` was `INFO` (success) or `ERROR` on Pulse 8.1.0. A chore's run is `INFO` even when its process's run is `ERROR`. `calledFrom` is the user who started the run, or `R*<chore>` when the scheduler ran the chore; `calledBy` is the process or chore that called it (Pulse 8.1.0, in `data-change-finder`) |
 | POST | `api/validation/{server}/process/{process}` | 200 | Body: the process as `GET /Processes('name')` returns it from TM1 (Arc selects `Name,HasSecurityAccess,Parameters,DataSource,Variables,PrologProcedure,MetadataProcedure,DataProcedure,EpilogProcedure,UIData,VariablesUIData`). Add `?v12=true` to also get the category `TM1 v12 Compatibility` (functions v12 does not support). Answer: array of `{category, name, description, remedy, level, items: [{location, startLine, endLine, start, end}]}`; `startLine` counts from 1 like TM1's; `level` seen: 0 (information, remedy `None`), 20, 60, 80; a finding can have an empty `items` |
 | POST | `api/validation/{server}/rule/{cube}` | 200 | Body: **the rules text itself**, not JSON (Arc's `getPulseValidationForRule` sends `ruleObj.Rules`). Sent as `{Name, Rules}` or as a JSON-quoted string, Pulse 8.1.0 answered `[]` for every cube; as plain text (`Content-Type: text/plain`) it gave findings. Same answer shape, `location: "Rule"` |
 | GET | `api/object-locking/locks?server-name={server}&service-name={service}` | 200 | All locks of the instance |
@@ -187,7 +187,7 @@ Pulse's own pages and its MCP tools use (see `resources/js/api/*.api.js` inside
 | GET | `api/cancel/requests?server-name=&start=&end=` | Array; also `api/disconnect/requests`, `api/service/requests` |
 | GET | `api/cubestats/{server}/{service}/{cube}?start=0&max=50` | `{hasRuleFile, items}`. **The server is in the path.** Pulse's JS client documents `/{service}/{cube}`, which answers `Failed: An invalid path was used` |
 | GET | `api/rulestats/{server}/{service}/{cube}[/{lineNo}]?start=0&max=50` | `{statistics}`. Same path rule |
-| GET | `api/processhistory?servername={server}&service={service}&start=&end=` | Process and chore history by day. Always pass `start` and `end` (default: last 30 days); without `start` it fails, see above. Answer (Pulse 8.1.0): one row per object and type, `{name, type: "TM1.Process"|"TM1.Chore", timesRun, errors, result, startTime, lastTimeRun, avgRunTime, minRunTime, maxRunTime, calledBy...}`; `startTime` and `result` are those of the last run. One call gives every run summary of an instance (used by `code-health-check`) |
+| GET | `api/processhistory?servername={server}&service={service}&start=&end=` | Process and chore history by day. Always pass `start` and `end` (default: last 30 days); without `start` it fails, see above. Answer (Pulse 8.1.0): one row per object and type, `{name, type: "TM1.Process"|"TM1.Chore", timesRun, errors, result, startTime, lastTimeRun, avgRunTime, minRunTime, maxRunTime, calledBy...}`; `startTime` and `result` are those of the last run. One call gives every run summary of an instance (used by `code-health-check`), without the names that match Pulse's `ExclusionPatterns` setting (`[ProcessHistory]`, default `^\}.*`): a missing process is not proof it never ran |
 | GET | `api/processhistorygantt?servername={server}&service={service}&day={yyyy-MM-dd}` | Array of tasks; add `&chore=true` for chores |
 | GET | `api/raw?servername={server}&service={service}&file={file}` | **Plain text**: the file as Pulse stores it (e.g. a `.pro`) |
 | GET | `api/source/level?servername={server}&service={service}` | `{maxElements, dimensions: [{name, elements, sourceControlLevel...}]}` |
@@ -195,7 +195,7 @@ Pulse's own pages and its MCP tools use (see `resources/js/api/*.api.js` inside
 | GET | `api/sessions?server-name={server}&service={service}&start=&end=` | `{sessions, sessionsByDay, namedUsersByDay, totalUniqueUsers...}` |
 | GET | `api/system/sessions?start=&end=` | All instances: `{summary, sessions, logSummary, logs}`. **Slow** (about 3.5 s for 30 days) |
 | GET | `api/system/session/user?username={user}&start=&end=` | `{sessions, logs}` for one user |
-| GET | `api/user?id={user}&servername={server}&start=&end=` | `{userName, services, sessionsByDay, operationsByDay, summary, sessions...}` |
+| GET | `api/user?id={user}&servername={server}&start=&end=` | `{userName, services, sessionsByDay, operationsByDay, summary, sessions...}`. `sessionsByDay` counts sessions by login day; `operationsByDay` is the **longest** operation started that day in seconds, not the total (11 of 11 days, Pulse 8.1.0). Both cover every instance |
 | GET | `api/websheets?start=&end=` / `api/websheets/open` | Arrays; also `api/workbooks`, `api/workbooks/open`, `api/canvaslogs`, `api/canvaslogs/open` |
 | GET | `api/system/alert/list-simple?servername={server}` | `{alerts}`; `api/system/alert` (full) and `api/system/alert/type/list` also exist |
 | GET | `api/pulse/alert?servername={server}` | `{repeatInterval, pulseServerAlerts}` |
@@ -227,6 +227,36 @@ works on the day a workbook is opened and breaks the next day.
 | `GET _pulse/api/sessions?...&start=&end=` over several years | 200, as `api/sessions` above; the per-user `lastLogInTime` gives a user's last login before the period. `namedUsersByDay` has one entry per day of the range. Open sessions do not seem to be counted. |
 | `GET _pulse/api/user?id={user}&servername={env}&start=&end=` | `sessions[].logInTime` per session: what a weekday x hour view of logins needs. There is no per-session list for all users (`api/sessions/usersessions.csv` is one line per user). |
 
+#### Licence report response (verified December 2026, Pulse 8.1.0, in `license-optimization`)
+
+`GET _pulse/report/license?processnow=true&summarize=true&servername={env}&from=&to=` answers for one
+environment. The user lists hold **every active user of the environment's TM1 instances**, whether or not
+they signed in during the period (101 rows on a test environment where 35 signed in).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `usersByMode` | object | Counts. `adminTotal`, `writeTotal`, `readOnlyTotal`, `total`: users with that licence. `adminActual`, `writeActual`, `readOnlyActual`, `totalActual`: those with a session in the period. `<mode>Heavy` / `Medium` / `Light` / `None` (mode `admin`, `write`, `readOnly`, `total`): by amount of use |
+| `sessionByUser[]` | array | One row per user (the strongest licence over the environment's instances): `serverName`, `serviceName` (first instance), `services[]`, `adminServices[]`, `writeServices[]`, `readOnlyServices[]`, `userName`, `displayName`, `sessions`, `totalTime` (minutes), `timePerSession`, `isAdmin`, `isReadOnly`, `isTM1Web`, `context`, `product`, `products[]`, `lastLogin` |
+| `sessionByService` | object | Instance name → rows as in `sessionByUser`, without the service lists |
+| `productSummary[]` | array | By client product (`NA` = not identified, `NONE` = no session): `product`, `serverName`, `sessions`, `totalTime`, `lastLogin`, `userNames[]`, `serviceNames[]`, `displayNames[]` |
+| `productSummaryByService` | object | Instance name → rows as in `productSummary` |
+| `productSummaryByServiceByUser` | object | `<context>_<instance>_<user>` → one user's use of one product on one instance: `serverName`, `serviceName`, `userName`, `displayName`, `sessions`, `totalTime`, `isAdmin`, `isReadOnly`, `isTM1Web`, `context`, `product`, `lastLogin` |
+
+- Licence of a row: `isAdmin` → Administrator, else `isReadOnly` → Read, else Write.
+- `lastLogin` (`2026-12-18T05:25:43.820-0500`) is the last sign-in Pulse knows, **also before the
+  period**; it is missing when the user never signed in (42 of 101 rows had one).
+- `userName` can be a CAM id (`camid("cubewise:u:b25ce...")`), with the readable name in `displayName`
+  (`CUBEWISE/Paul PL. Lim`, namespace first). The same person in two environments is two rows, one per
+  report: match them on the name without domain or namespace.
+- Without `summarize`, the answer is `concurrentUsersByDate[]` and `namedUsersByDate[]`
+  (`serverName`, `serviceName`, `logDate`, `users`) and `sessions[]` (one row per user, without the
+  service lists).
+
+**Sending email.** Pulse has no call that sends an email of the caller's choosing: `api/config?to=`
+sends only Pulse's fixed test email. To send from a plugin, open the user's email app with a
+`mailto:` link (keep it under about 1,900 characters; put a longer body on the clipboard), as
+`license-optimization` does.
+
 ## In the sanity check, not described above
 
 These are in `pulse-api-sanity-check/requests.json`; run that plugin to see whether they
@@ -236,7 +266,7 @@ pass on your Pulse. Answer shapes are as the plugins that use them read them.
 |---|---|---|---|
 | GET | `api/system/server` | `tm1-fitness-score`, `tm1-weather-forecast` (pickers) | Every environment: `[{serverName, active, deleted, services: [{serviceName, TM1ServerName, active, deleted}]}]`. Drop `deleted` entries |
 | GET | `api/system/alert?servername={server}` | `tm1-fitness-score` | Full alert definitions with email groups. `api/system/alert/list?servername=` gives `{alerts, alertTypes, emailGroups}` |
-| GET | `api/processhistorysearch?servername=&service=&dayfrom=&dayto=&timefrom=&timeto=&chore=false` | `tm1-weather-forecast` | `chore` with **no** `name`: every process run (`chore=true`: every chore run). `{items}` or an array |
+| GET | `api/processhistorysearch?servername=&service=&dayfrom=&dayto=&timefrom=&timeto=&chore=false` | `tm1-weather-forecast` | `chore` with **no** `name`: every process run (`chore=true`: every chore run). `{items}` or an array. A run started by the scheduler has `calledFrom` and `calledBy` = `System Thread`; one started by hand has the user's name (Pulse 8.1.0, TM1 v11, in `user-activity`). `service=$all$` answers 200 with no items: call once per service |
 | GET | `relationship/{server}/{service}/{cube}` | `workbook-flow-diagram` | **Not under `api/`.** `[{id, name, type, edges: [{id, name, type}]}]`: the objects Pulse documented as linked to the cube |
 | GET | `api/system/instance?servername={server}` | | Instance monitoring settings (user and wait limits, V12, cloud) |
 | GET | `api/system/mcp` | | Pulse's MCP endpoint and tool categories |
