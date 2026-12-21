@@ -1,6 +1,6 @@
 ---
 name: review-arc-plugin
-description: Review an Arc plugin (a folder with a plugin.js) against current Arc before it is published to the Plugins Manager. Use when the user asks to review, audit, check or clean up a plugin, before opening a PR that adds or changes a plugin, or before cutting a release of this repo. Checks the manifest registration, $tm1 call shapes against the current $tm1.js, ngDialog versus $dialogs, console versus _logger, the close-tab handler, HTTP error handling, strings and theming, and the README. Reports findings with file and line; does not change code unless asked.
+description: Review an Arc plugin (a folder with a plugin.js) against current Arc before it is published to the Plugins Manager. Use when the user asks to review, audit, check or clean up a plugin, before opening a PR that adds or changes a plugin, or before cutting a release of this repo. Checks the manifest registration, $tm1 call shapes against the current $tm1.js, ngDialog versus $dialogs, console versus _logger, the close-tab handler, HTTP error handling, strings and theming (including Arc's icons for TM1 objects), and the README. Reports findings with file and line; does not change code unless asked.
 ---
 
 # Review an Arc plugin
@@ -74,6 +74,7 @@ Arc's HTTP interceptor lets error statuses resolve into `.then`, so `.then` does
 - Prefer Arc translation keys that already exist (`translate="DELETE"`, `translate="CANCEL"`) over hard-coded English for common words. Plugin-specific text may stay in plain English.
 - No hard-coded colours or `style=` attributes where an Arc/Bootstrap theme class exists; hard-coded colours break dark mode.
 - The plugin's own CSS classes carry a plugin prefix (`twf-tag`, not `tag`). Arc's global stylesheet applies inside a plugin's template: in Arc 6.1 a plain `.rule` picks up Arc's `::before` box. See "Prefix Your CSS Classes" in `arc-plugin-dev`.
+- A TM1 object (cube, view, rule, dimension, hierarchy, subset, process, chore, application, instance) shown next to its name uses Arc's class for it, `<i class="fa fa-fw cube"></i>`, not a Font Awesome icon picked by hand (`fa-cube`, `fa-cogs`, `fa-clock-o`...) or a hard-coded colour. Arc's class draws the tree's icon in the tree's colour and follows Arc. Watch for `fa-sitemap` on anything that is not a dimension: it is Arc's dimension icon, so a subset-editor button should use `fa subset`. An SVG may read the glyph and colour with `getComputedStyle(el, '::before')`, as `workbook-flow-diagram` does. The class list is in "Arc's Icons for TM1 Objects" in `arc-plugin-dev`; confirm a class in `<arc>/server/assets/app/_app.scss` before suggesting it. Icons for actions (download, refresh, search) are not TM1 objects: leave them.
 
 ### 8. Documentation (should fix)
 

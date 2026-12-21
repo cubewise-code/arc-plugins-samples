@@ -21,6 +21,27 @@ Plugins in this repo are copied by people and by LLMs, so write them the way
 before `result.data` is used. When this skill and `review-arc-plugin` disagree,
 `review-arc-plugin` wins; fix this file.
 
+## Before Building a New Plugin: Check It Does Not Exist
+
+Before you write a new plugin, look for one that already does the job, or most of it.
+Extending a plugin is better than publishing a second one that overlaps it. Check:
+
+1. The list of every published plugin, with a short description of each:
+   [Available Arc Plugins](https://cubewisecare.atlassian.net/wiki/spaces/AUM/pages/1590100120/Available+Arc+Plugins)
+   (Arc User Manual › Plugins). It covers the plugins built into Arc, the samples and
+   the community plugins.
+2. The plugins built into Arc: [cubewise-code/arc-plugins](https://github.com/cubewise-code/arc-plugins).
+3. The samples: [cubewise-code/arc-plugins-samples](https://github.com/cubewise-code/arc-plugins-samples).
+4. The Plugins Manager in Arc (an instance's **Tools**), for what is published today:
+   the community plugins have no public code.
+5. The folders of this repo: some plugins are still in development and in no catalogue.
+
+If one matches, tell the user which, and what it does not cover yet, before writing
+anything new. Ask whether to extend it or build a new one.
+
+The Confluence page lists published plugins only. Add a plugin to it once it is in a
+Plugins Manager catalogue or one of the two GitHub repos, not while it is in development.
+
 Working examples in this repo:
 - Page plugin: `randomise-data`, `rest-api-sanity-check`, `cheatsheet`
 - Menu plugin with a form dialog: `bedrock-cube-data-export`
@@ -35,6 +56,14 @@ Working examples in this repo:
 - `tm1.Compile` and `tm1.CheckRules` across a model, reading TI and rules text
   (ExecuteProcess calls, FEEDERS), checks run a few at a time, Pulse features that switch
   off cleanly without Pulse (validation, change and run history): `code-health-check`
+- Following TI code to work out values (variables, If, loops, views and subsets built in code, process
+  calls), saved views, element trees and aliases, a checked settings file, a help dialog: `data-change-finder`
+- Pulse's licence report across every environment (one person counted once), settings in a `settings.json`
+  with page overrides in local storage, nothing written to TM1 (log and history in the browser, with backup and
+  restore), emails opened in the user's email app (`mailto:`), an About dialog: `license-optimization`
+- Arc's MDX editor in a page, opening MDX Lab with a query (`$tabs.open`), reading several instances,
+  the subset editor as an element picker, aliases, preferences in `uiPrefs`, Arc's TM1 object icons, Bootstrap
+  cards, a setup that folds once there are results: `cube-variance-analysis`
 
 ## Plugin File Structure
 
@@ -146,12 +175,13 @@ Available `menu/` object types: `cube`, `process`, `dimension`, `chore`, `subset
 | `$tm1` | TM1 REST API calls: `$tm1.async(instance, method, url, body)`, `$tm1.processExecute(instance, name, params)`, `$tm1.choreExecute(instance, name)`, `$tm1.instances()`, `$tm1.instance(name)`, `$tm1.cubeDimensions(instance, cube)`, `$tm1.cellUpdate(value, instance, cube, sandbox, ...elementNames)`. All return promises. Pass `null` as `sandbox` to write to base data. Before relying on any other signature, read it in Arc's `server/assets/app/services/$tm1.js`. |
 | `$dialogs` | Arc dialogs: `registerDialog`, `showDialog`, and the one-liners `alert`, `error`, `errorDetail`, `input`, `confirm`. See **Dialogs** below. |
 | `$rootScope` | Global state; `$rootScope.uiPrefs` for persisted preferences (e.g. `uiPrefs.controlObjects`: show/hide TM1 control objects); `$rootScope.reloadInstance(instance)` refreshes the tree. |
-| `$http` | For raw REST/OData calls not covered by `$tm1`: `encodeURIComponent(instance) + "/<ODataPath>"`, e.g. `$http.get(encodeURIComponent(instance) + "/Cubes/$count")`, `.../Configuration/ProductVersion/$value`. For MDX: `$http.post(encodeURIComponent(instance) + "/ExecuteMDX?$expand=Cells", { MDX: mdxQuery })`, read via `result.data.Cells[0].Value`. |
+| `$http` | For raw REST/OData calls not covered by `$tm1`: `encodeURIComponent(instance) + "/<ODataPath>"`, with each name in the path encoded by `odataKey` (see **TM1 REST API via $tm1.async**), e.g. `$http.get(encodeURIComponent(instance) + "/Cubes/$count")`, `.../Configuration/ProductVersion/$value`. For MDX: `$http.post(encodeURIComponent(instance) + "/ExecuteMDX?$expand=Cells", { MDX: mdxQuery })`, read via `result.data.Cells[0].Value`. |
 | `$translate` | i18n: `$translate.instant("MY_KEY")` (key must be in `translate-en.json`) |
 | `$timeout` | Delayed execution |
 | `$q` | Promises, e.g. `$q.all([...])`. Inject it when you use it. |
-| `$subsetDialogs` | TM1 subset/element editor: `$subsetDialogs.open(instance, dimension, hierarchyName, subsetObject, handler)`, where `subsetObject` is `{ name, expression, expressions, alias, isSelector }` and `handler(subset, elements)` fires on selection with `subset.selected` holding the clicked element. See `bedrock-cube-data-export`. |
+| `$subsetDialogs` | Arc's subset editor. Arc 6.1: `$subsetDialogs.open(instance, dimension, hierarchy, subset, hidePrivate, okHandler, rollupHandler)` (`directives/subset-editor/$subsetDialogs.js`; called so by `export-data.js` and `cube-viewer.js`). `okHandler(hierarchy, subset, elements)` runs on OK; pass `null` for `rollupHandler`. To pick **one element**, open it in title mode with an expression, or the editor opens empty: `{ name: null, expression: "{TM1SUBSETALL([dim].[hier])}", alias: "", isTitle: true, isSelected: !!current, selected: current ? { name: current, alias: current } : undefined }`; the pick is `subset.selected.name`. A handler in the 5th argument (as older samples, e.g. `bedrock-cube-data-export`, pass it) is taken as `hidePrivate` and never called. See `cube-variance-analysis` (`$scope.pick`). |
 | `$helper` | Misc utilities, e.g. `$helper.escapeName(str)` to sanitize a name before embedding it in MDX |
+| `$tabs` | Opens a page in a tab: `$tabs.open(pageName, { instance: instanceName, ...parameters })`, where `pageName` is the registered name of a page (a plugin's id, e.g. `"cubewiseMdxLab"`, or an Arc state such as `"export-data"`, `"process"`). Used by Arc's own menus (`app.js`, `export-data.js`). See **Reusing Arc's MDX Editor and MDX Lab** below. |
 | `Notification` | Toasts: `Notification.success({title, message})`, `.error(...)` |
 
 `log` and `_` (lodash) are globals, not services: do not add them to an injection
@@ -171,6 +201,9 @@ _logger.error("Load failed", result.status);
 
 - Use **camelCase** (e.g. `myNewPlugin`, `tm1RestApiQuery`)
 - Must be **unique** across all installed plugins, including those built into Arc
+- A page's ID must **not start with `data` or `x` followed by a capital** (`dataClearFinder`): Arc
+  writes it as the tag `<data-clear-finder>`, and AngularJS drops a leading `data-` or `x-`, so the
+  directive never matches. The tab opens blank with no error (seen with `data`, renamed `clearDataFinder`)
 - The same ID is used in: `arc.run` registration, `arc.directive`/`arc.service` name, and the `close-tab` handler
 
 ## Asset Path Convention
@@ -342,10 +375,9 @@ returns, so the form shows a spinner meanwhile.
 Use one helper with one signature throughout a plugin:
 
 ```js
-// OData string key: double any apostrophe in the name.
-// Spaces and other characters are fine; do not URL-encode the name.
+// OData string key in a URL: double any apostrophe (OData), then URL-encode (the URL).
 var odataKey = function (name) {
-    return String(name).replace(/'/g, "''");
+    return encodeURIComponent(String(name).replace(/'/g, "''"));
 };
 
 var api = function (instance, method, url, body) {
@@ -357,6 +389,14 @@ var api = function (instance, method, url, body) {
     );
 };
 ```
+
+Encode every name you put in the URL. `$tm1.async` sends `encodeURIComponent(instance) + url`
+to `$http` and leaves `url` as it is (`$tm1.js`, Arc 6.1), so a raw name breaks the call when it
+holds `#` (the rest of the URL is dropped), `?` or `&` (read as a query string), `/` (a new path
+segment), `%` or `+`. Names with these are common enough: `P&L`, `Sales/Region`, `Margin %`.
+Encode the whole key, after doubling apostrophes, not the path around it. `cube-variance-analysis`
+reads elements named `{['Baddes', /\ "Element"!#%]}` this way. Names inside an MDX query or a JSON
+body are not part of the URL: escape them for MDX (`]` → `]]`) or let `JSON.stringify` handle them.
 
 The plugins in this repo pass the body as a string (`rest-api-query`,
 `rest-api-sanity-check`). Whether `$tm1.async` also accepts an object is not
@@ -373,6 +413,10 @@ Key response facts:
 - A `GET` of a missing object resolves with `r.status === 404`, so
   `r.status === 200` is a reliable existence check.
 - `GET` resolves with `r.data.value` (OData collection) or `r.data` (single entity).
+- `$tm1.async` asks for JSON, so a plain-text answer such as `.../Elements/$count` fails ("No acceptable
+  mime type"). Use `Elements?$select=Name&$count=true&$top=0` and read `r.data["@odata.count"]`.
+- A saved view's subsets: `Columns`, `Rows` and `Titles` are complex types, so expand
+  `tm1.NativeView/Columns/Subset(...)`, not `tm1.NativeView/Columns($expand=Subset)`.
 - Each call costs a round trip plus the async poll. Run independent calls together
   with `$q.all` (e.g. existence checks for several objects): in `academy` this cut
   page start from about 5.5 s to 1.5 s.
@@ -464,6 +508,62 @@ var getAxisMembers = function (axis) {
 ```
 
 ---
+
+## Reusing Arc's MDX Editor and MDX Lab
+
+Seen in Arc 6.1 (`server/assets/app/directives/mdx-editor.js`, `admin/mdx-lab/mdx-lab.js`); used in `cube-variance-analysis`.
+
+### The MDX editor in your own template
+
+MDX Lab's editor is a directive of its own, `mdx-editor`: Ace with MDX highlighting, completion for the
+instance's cubes and dimensions, and drag and drop from the tree.
+
+```html
+<mdx-editor class="myp-mdx-editor" mdx="form.mdx" api="editorApi" tm1-instance="instance"></mdx-editor>
+```
+
+```css
+.myPlugin .myp-mdx-editor { height: 9rem; }   /* Ace needs a height; the element is a <pre> (replace: true) */
+```
+
+- `mdx` is two-way, but the editor's `ng-model` has a **1 second debounce**: a button pressed right after
+  typing still sees the old text. Before using the query, read it from the editor:
+  `if (editorApi.getMDX) { form.mdx = editorApi.getMDX(); }`.
+- `api` is an object you own (`$scope.editorApi = {}`); the editor fills it with `getMDX`, `updateMDX`,
+  `formatCodeDefault`, `showAutoComplete`, `insertTextAtPosition`, `cut`/`copy`/`paste`, `undo`/`redo`,
+  `indent`/`outdent` and `focus`. Read the list in `mdx-editor.js` before using another.
+- `formatCodeDefault()` uses the user's code formatter settings. With no rule switched on, Arc first asks
+  "No code formatting rules are enabled..." (MDX Lab does the same): that dialog is Arc's, not a bug.
+- The editor reads `tm1-instance` once, when it loads, for completion. If the instance can change, recreate
+  the editor: `<div ng-repeat="i in [form.instance] track by i"><mdx-editor ... tm1-instance="i"></mdx-editor></div>`.
+- Lines do not wrap unless the user's editor settings say so.
+- To support an Arc without it, check `$injector.has("mdxEditorDirective")` and show a `<textarea>` otherwise.
+- With two editors on a page, give each its own `api` object (`editorApi.A`, `editorApi.B`).
+
+### Opening MDX Lab with a query
+
+MDX Lab takes no query parameter: it edits `$rootScope.uiPrefs.mdxLabOptions.mdx` (one query, shared by
+every MDX Lab tab). Put the query there, then open the page:
+
+```js
+// inject "$injector", or "$tabs" directly if your plugin only runs on an Arc that has it
+var openInMdxLab = function (instance, mdx) {
+  var prefs = $rootScope.uiPrefs;
+  if (!prefs.mdxLabOptions) {
+    // The settings MDX Lab gives itself when it has none: it skips its defaults once the object exists
+    prefs.mdxLabOptions = { name: "", queryType: "ExecuteMDX", maxRows: 1000, message: null,
+      showAttributes: false, showUniqueName: false, resultType: "table" };
+  }
+  prefs.mdxLabOptions.mdx = mdx;
+  $injector.get("$tabs").open("cubewiseMdxLab", { instance: instance });
+};
+```
+
+- This replaces the query the user had in MDX Lab; say so in the button's title.
+- An MDX Lab tab already open shows the new query at once, since its editor is bound to the same value.
+- To bring a query back, read `$rootScope.uiPrefs.mdxLabOptions.mdx`.
+- Check `$injector.has("cubewiseMdxLabDirective")` before showing the button: MDX Lab is a system plugin
+  that can be missing or switched off.
 
 ## TM1 Element Types
 
@@ -610,6 +710,37 @@ drawn solid grey, so a column of buttons disabled "until you pick something" loo
 broken. Keep them enabled and ignore the click in the handler instead.
 
 ---
+
+## Arc's Icons for TM1 Objects
+
+Arc's stylesheet (`server/assets/app/_app.scss`, Arc 6.1) gives each kind of TM1 object a class that
+draws its tree icon in its tree colour, through `::before` with `!important`. Add `fa` for the font,
+and `fa-fw` when icons sit in a column:
+
+```html
+<i class="fa fa-fw cube"></i> {{cubeName}}
+```
+
+| Class | Icon | Colour |
+|---|---|---|
+| `cube`, `cubes`, `Cube` | `\f1b2` (cube) | red `#E84A52` |
+| `view`, `View` | `\f0ce` (table) | red |
+| `rule`, `Rule` | `\f1ec` (calculator) | red |
+| `dimension`, `dimensions`, `hierarchy`, `Dimension`, `Hierarchy` | `\f0e8` (sitemap) | blue `#0099CC` |
+| `subset`, `Subset` | `\f03a` (list) | blue; `subset-white` keeps the text colour |
+| `process`, `processes`, `Process` | `\f085` (cogs) | green `#339933`; `process-uncolored` |
+| `chore`, `chores`, `Chore` | `\f017` (clock) | orange `#FF6A00`; `chore-disabled` is grey |
+| `application`, `Application` | `\f115` (folder) | gold `#CC9900` |
+| `Instance` | `\f1b3` (cubes) | blue `#007bff`. Only the capitalised class has a colour; `Server` has the glyph without one |
+
+- Use these rather than picking Font Awesome icons yourself, so a plugin reads like Arc. In
+  particular, `fa-sitemap` is Arc's *dimension* icon: a button that opens the subset editor reads
+  better with `fa subset` (as in `cube-variance-analysis`).
+- They follow Arc, so they stay right if Arc changes a colour. `workbook-flow-diagram` reads the
+  glyph and colour with `getComputedStyle(el, '::before')` to draw them in an SVG.
+- The colour is `!important`, so the icon keeps it inside a coloured button or an active one.
+- These are the same global rules that make a plain class name clash (see the next section): never
+  name a class of your own `cube`, `view`, `rule`, `process` and so on.
 
 ## Prefix Your CSS Classes: Arc's Global Styles Leak In
 
